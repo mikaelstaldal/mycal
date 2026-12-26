@@ -39,7 +39,10 @@ func scopeIDs(scope []string) ([]int64, error) {
 // DeviceGrant shares token issuance and the resource validation with Create.
 func (s Store) DeviceGrant(verificationURI string) *devicegrant.Server {
 	return &devicegrant.Server{
-		DB: s.DB, ClientIDs: []string{"mycal-token"}, VerificationURI: verificationURI,
+		TTL: 10 * time.Minute, Interval: 5 * time.Second,
+		MaxPending: 10, MaxPerRequester: 3, MaxRetained: 100,
+		RateLimits: &devicegrant.AuthorizationRateLimits{Global: 30, PerRequester: 6, Window: time.Minute},
+		DB:         s.DB, ClientIDs: []string{"mycal-token"}, VerificationURI: verificationURI,
 		ValidateScope: func(ctx context.Context, tx *sql.Tx, scope []string) error {
 			ids, err := scopeIDs(scope)
 			if err != nil {
@@ -84,6 +87,8 @@ func DeviceVerificationURI(publicURL, addr string, port int) string {
 }
 
 func MountDeviceGrant(mux *http.ServeMux, grant *devicegrant.Server) {
+	mux.HandleFunc("GET /api/v1/oauth/device/pending", grant.Pending)
+	mux.HandleFunc("POST /api/v1/oauth/device/clear-pending", grant.ClearPending)
 	mux.HandleFunc("POST /api/v1/oauth/device_authorization", grant.Authorize)
 	mux.HandleFunc("POST /api/v1/oauth/token", grant.Poll)
 	mux.HandleFunc("GET /api/v1/oauth/device/{user_code}", grant.Approval)

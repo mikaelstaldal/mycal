@@ -130,6 +130,7 @@ var migrations = [][]string{
 	// entity literal is decoded only once. The update trigger keeps FTS in sync.
 	{`UPDATE events SET title = replace(replace(replace(replace(replace(title,
  '&#34;', '"'), '&#39;', ''''), '&lt;', '<'), '&gt;', '>'), '&amp;', '&')`},
+	{deviceAdmissionSchemaV8},
 }
 
 // initSchema refuses a pre-user_version database and hands everything else to

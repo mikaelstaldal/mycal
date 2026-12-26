@@ -64,6 +64,12 @@ func TestDeviceLoginFullStack(t *testing.T) {
 		return send("POST", "/api/v1/oauth/token", url.Values{"client_id": {"mycal-token"}, "grant_type": {devicegrant.GrantType}, "device_code": {a.DeviceCode}}.Encode(), "application/x-www-form-urlencoded", "", "")
 	}
 	assert.Equal(t, 401, send("POST", "/api/v1/oauth%2Ftoken", "grant_type=x", "application/x-www-form-urlencoded", "", "").Code)
+	for _, route := range []struct{ method, path string }{{"GET", "/api/v1/oauth/device/pending"}, {"POST", "/api/v1/oauth/device/clear-pending"}} {
+		assert.Equal(t, 401, send(route.method, route.path, "", "", "", "").Code)
+		assert.Equal(t, 401, send(route.method, route.path, "", "", "invalid-bearer", "").Code)
+		assert.Equal(t, 200, send(route.method, route.path, "", "", "basic", "").Code)
+	}
+	assert.Equal(t, 403, send("POST", "/api/v1/oauth/device/clear-pending", "", "", "basic", "http://evil.test").Code)
 	a := start()
 	approval := "/api/v1/oauth/device/" + a.UserCode
 	assert.Equal(t, 401, send("GET", approval, "", "", "", "").Code)
@@ -76,6 +82,13 @@ func TestDeviceLoginFullStack(t *testing.T) {
 	assert.Equal(t, 403, send("POST", approval, `{"approve":false}`, "application/json", "basic", "http://evil.test").Code)
 	w = send("POST", approval, `{"approve":true,"scope":["calendar:0"],"lifetime":"30d"}`, "application/json", "basic", "http://localhost:8080")
 	require.Equal(t, 200, w.Code, w.Body.String())
+	cancelled := start()
+	deniedBeforeClear := start()
+	require.Equal(t, 200, send("POST", "/api/v1/oauth/device/"+deniedBeforeClear.UserCode, `{"approve":false}`, "application/json", "basic", "").Code)
+	assert.JSONEq(t, `{"cleared":2}`, send("POST", "/api/v1/oauth/device/clear-pending", "", "", "basic", "").Body.String())
+	assert.Contains(t, poll(cancelled).Body.String(), "invalid_grant")
+	assert.Contains(t, poll(deniedBeforeClear).Body.String(), "invalid_grant")
+	now = now.Add(time.Minute)
 	now = now.Add(10 * time.Second)
 	w = poll(a)
 	require.Equal(t, 200, w.Code, w.Body.String())
@@ -90,7 +103,7 @@ func TestDeviceLoginFullStack(t *testing.T) {
 	require.Equal(t, 200, w.Code, w.Body.String())
 	assert.NotContains(t, w.Body.String(), `"name":"Other"`)
 
-	for _, route := range []struct{ method, path string }{{"POST", "/api/v1/oauth/device_authorization"}, {"POST", "/api/v1/oauth/token"}, {"GET", approval}, {"POST", approval}} {
+	for _, route := range []struct{ method, path string }{{"GET", "/api/v1/oauth/device/pending"}, {"POST", "/api/v1/oauth/device/clear-pending"}, {"POST", "/api/v1/oauth/device_authorization"}, {"POST", "/api/v1/oauth/token"}, {"GET", approval}, {"POST", approval}} {
 		assert.Equal(t, 403, send(route.method, route.path, `{"approve":false}`, "application/json", issued.AccessToken, "").Code)
 	}
 	denied := start()
@@ -118,7 +131,7 @@ func TestDeviceMigrationPreservesExistingTokens(t *testing.T) {
 	store := token.Store{DB: db}
 	original, secret, err := store.Create("Existing token", time.Now().Add(time.Hour), []int64{0})
 	require.NoError(t, err)
-	_, err = db.Exec(`DROP INDEX idx_events_feed_id; ALTER TABLE events DROP COLUMN feed_id; DROP TRIGGER device_authorizations_resource_deleted; DROP TABLE device_authorizations; PRAGMA user_version=3`)
+	_, err = db.Exec(`DROP TABLE device_authorization_rates; DROP INDEX idx_events_feed_id; ALTER TABLE events DROP COLUMN feed_id; DROP TRIGGER device_authorizations_resource_deleted; DROP TABLE device_authorizations; PRAGMA user_version=3`)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	db, err = repository.OpenDB(path, 5000)

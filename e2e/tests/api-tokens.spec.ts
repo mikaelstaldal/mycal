@@ -83,12 +83,12 @@ test('switching settings tabs preserves a loaded device request and edits', asyn
   const settings = page.locator('.settings-dialog');
   await settings.getByLabel('User code', { exact: true }).fill(grant.user_code);
   await settings.getByRole('button', { name: 'Review request' }).click();
-  await expect(settings.getByText('Tab switching', { exact: true })).toBeVisible();
+  await expect(settings.locator('.device-approval').getByText('Tab switching', { exact: true })).toBeVisible();
   await settings.getByLabel('Granted lifetime').fill('2m');
   await settings.getByRole('tab', { name: 'General' }).click();
-  await expect(settings.getByText('Tab switching', { exact: true })).not.toBeVisible();
+  await expect(settings.locator('.device-approval').getByText('Tab switching', { exact: true })).not.toBeVisible();
   await settings.getByRole('tab', { name: 'API Tokens', exact: true }).click();
-  await expect(settings.getByText('Tab switching', { exact: true })).toBeVisible();
+  await expect(settings.locator('.device-approval').getByText('Tab switching', { exact: true })).toBeVisible();
   await expect(settings.getByLabel('Granted lifetime')).toHaveValue('2m');
   await expect(settings.getByRole('checkbox', { name: 'Default', exact: true })).toBeChecked();
   await settings.getByRole('button', { name: 'Deny', exact: true }).click();

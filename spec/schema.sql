@@ -129,4 +129,10 @@ END;
 
 CREATE INDEX idx_events_feed_id ON events(feed_id);
 
-PRAGMA user_version = 7;
+CREATE TABLE device_authorization_rates (
+ requester TEXT PRIMARY KEY NOT NULL,
+ window_start TEXT NOT NULL,
+ issued INTEGER NOT NULL
+);
+
+PRAGMA user_version = 8;

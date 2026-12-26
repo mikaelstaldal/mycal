@@ -348,3 +348,22 @@ mycal binds to `127.0.0.1` by default and is never directly exposed to the inter
 | 443  | TCP      | HTTPS (reverse-proxy → mycal)            |
 
 The mycal process itself (port 8080) must not be reachable from outside the server.
+
+
+## Device login admission and recovery
+
+Device login follows the [MySuite admission policy](../../mysuite/spec/device-login.md).
+The server trusts no forwarding headers by default. Repeat `-trusted-proxy CIDR` for each proxy network;
+invalid CIDRs and universal-trust networks fail startup. Trust only controlled proxy addresses and restrict
+network access to the backend. The ingress proxy must overwrite client-supplied forwarding headers with
+an accurate `X-Forwarded-For` chain. Each trusted hop must apply the same policy; never trust arbitrary
+internet clients. Attribution also applies to non-device routes. Observed addresses are network observations,
+not proof that a requester is local; User-Agent is client supplied.
+
+Apply ingress HTTP rate limits to both public device authorization and polling endpoints, in addition to
+application admission limits. Size the limits for legitimate clients and return HTTP 429 on excess traffic.
+Settings → API Tokens lists pending requests and offers confirmed clearing. Clearing preserves approved
+grants and existing tokens, removes pending and denied requests, and does not refund issuance quota.
+Multiple requesters can still exhaust finite global capacity: recovery may require waiting for quota reset
+or approved grants to expire. Authenticated token creation in Settings or the CLI remains available as a
+fallback. Do not disable authentication or admission limits to recover.

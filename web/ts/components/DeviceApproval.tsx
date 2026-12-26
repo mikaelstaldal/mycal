@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Requester } from './Requester.js';
 import { api } from '../api/client.js';
 import type { components } from '../api/types.js';
 
@@ -69,7 +70,7 @@ export function DeviceApproval({ resources, scopePrefix, onDecision, closeWhenDo
         <dt>User code</dt><dd><strong>{request.user_code}</strong></dd>
         <dt>Client</dt><dd>{request.client_id}</dd>
         <dt>Token name</dt><dd>{request.name}</dd>
-        <dt>Requester (IP | User-Agent)</dt><dd class="device-requester">{request.requester}</dd>
+        <Requester value={request.requester} />
         <dt>Requested</dt><dd>{Math.max(0, Math.floor((Date.now() - new Date(request.created_at).getTime()) / 60000))} minutes ago ({new Date(request.created_at).toLocaleString()})</dd>
         <dt>Requested scope</dt><dd>{resourcesLoading ? 'Loading resources…' : request.scope.length ? request.scope.map(scope => resources.find(r => `${scopePrefix}:${r.id}` === scope)?.name ?? scope).join(', ') : 'No suggestion — choose below'}</dd>
         <dt>Requested lifetime</dt><dd>{request.lifetime}</dd>

@@ -10,10 +10,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/mikaelstaldal/go-server-common/clientip"
 	"io/fs"
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -336,6 +338,11 @@ func main() {
 	exportICS := flag.String("export-ics", "", "export all events to an .ics file and exit")
 	demoServer := flag.Bool("demo-server", false, "serve the backend-less demo: no database is opened, the browser stores all data locally")
 	demoBundle := flag.String("demo-bundle", "", "write a self-contained static demo site to this new directory and exit (takes no -data)")
+	var trustedProxies []string
+	flag.Func("trusted-proxy", "trusted reverse proxy CIDR (repeatable)", func(value string) error {
+		trustedProxies = append(trustedProxies, value)
+		return nil
+	})
 	flag.Parse()
 
 	if *version {
@@ -351,6 +358,7 @@ func main() {
 		addr:           *addr,
 		port:           *port,
 		publicURL:      *publicURL,
+		trustedProxies: trustedProxies,
 		basicAuthFile:  *basicAuthFile,
 		basicAuthRealm: *basicAuthRealm,
 		httpsMode:      *httpsMode,
@@ -558,6 +566,7 @@ type httpServerOptions struct {
 	addr           string
 	port           int
 	publicURL      string
+	trustedProxies []string
 	basicAuthFile  string
 	basicAuthRealm string
 	// httpsMode makes the server emit Strict-Transport-Security; set it when the
@@ -596,6 +605,10 @@ func buildHTTPHandler(mux http.Handler, opts httpServerOptions) (http.Handler, e
 	if err != nil {
 		return nil, err
 	}
+	proxyPolicy, err := trustedProxyPolicy(opts.trustedProxies)
+	if err != nil {
+		return nil, err
+	}
 	httpHandler := mux
 
 	if opts.basicAuthFile != "" {
@@ -618,6 +631,7 @@ func buildHTTPHandler(mux http.Handler, opts httpServerOptions) (http.Handler, e
 		})
 	}
 	httpHandler = apiDiscovery(httpHandler, opts.demo)
+	httpHandler = proxyPolicy.Middleware(httpHandler)
 	httpHandler = csrf.MiddlewareOrigins(policy.Origins()...)(httpHandler)
 	hsts := ""
 	if opts.httpsMode {
@@ -767,4 +781,14 @@ func ensureWritable(db *sql.DB) error {
 
 		return fmt.Errorf("cannot check if database is read-only")
 	})
+}
+
+func trustedProxyPolicy(cidrs []string) (*clientip.Policy, error) {
+	for _, cidr := range cidrs {
+		prefix, err := netip.ParsePrefix(cidr)
+		if err != nil || prefix.Bits() == 0 {
+			return nil, fmt.Errorf("invalid or universal trusted proxy CIDR %q", cidr)
+		}
+	}
+	return clientip.New(cidrs...)
 }

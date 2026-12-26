@@ -10,3 +10,7 @@ import (
 func TestDeviceSchemaMatchesSharedVersion(t *testing.T) {
 	assert.Equal(t, devicegrant.DDL, deviceSchemaV4)
 }
+
+func TestDeviceAdmissionSchemaMatchesSharedVersion(t *testing.T) {
+	assert.Equal(t, devicegrant.AdmissionDDL, deviceAdmissionSchemaV8)
+}

@@ -26,3 +26,10 @@ AFTER DELETE ON calendars BEGIN
  WHERE status='approved'
  AND instr(' ' || granted_scope || ' ', ' calendar:' || OLD.id || ' ') > 0;
 END`
+
+// deviceAdmissionSchemaV8 freezes AdmissionDDL from go-server-common v1.18.0.
+const deviceAdmissionSchemaV8 = `CREATE TABLE device_authorization_rates (
+ requester TEXT PRIMARY KEY NOT NULL,
+ window_start TEXT NOT NULL,
+ issued INTEGER NOT NULL
+)`

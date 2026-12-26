@@ -20,7 +20,7 @@ paths:
     post:
       security: []
       summary: Start a device login (unauthenticated; bearer credentials refused)
-      description: Defaults to a ten-minute grant and five-second polling interval. At most ten live grants and three per requester socket IP. Requested scope is a suggestion; only the approver decides.
+      description: Admission and issuance limits follow the canonical MySuite device-login policy. Requester attribution uses configured trusted proxies. Requested scope is a suggestion; only the approver decides.
       requestBody:
         required: true
         content:
@@ -44,6 +44,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DeviceAuthorization'}
+        '429':
+          description: Admission or issuance limit reached; retry after capacity or quota becomes available
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OAuthError'}
         default:
           description: OAuth error (400 validation, 429 cap, 500 server error; bearer credentials return 401/403)
           content:
@@ -78,6 +83,53 @@ paths:
               schema: {$ref: '#/components/schemas/DeviceToken'}
         default:
           description: OAuth error
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/oauth/device/pending:
+    get:
+      security: [{BasicAuth: []}, {}]
+      summary: List unexpired pending requests (full access only; bearer refused)
+      responses:
+        '200':
+          description: Pending metadata including user codes; never device codes or token secrets
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DeviceRequest'}
+        '500':
+          description: Device management server error
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OAuthError'}
+        default:
+          description: Authentication failure (401), bearer refused (403), malformed forwarding or Host refusal (400), or server error (500)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/oauth/device/clear-pending:
+    post:
+      security: [{BasicAuth: []}, {}]
+      summary: Clear pending and denied requests (full access only; bearer refused; CSRF protected)
+      description: Preserves approved grants and existing tokens. Cleared requests return invalid_grant on polling. Issuance quota is not refunded.
+      responses:
+        '200':
+          description: Number of removed requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cleared]
+                properties:
+                  cleared: {type: integer, minimum: 0}
+        '500':
+          description: Device management server error
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OAuthError'}
+        default:
+          description: Authentication failure (401), bearer or CSRF refusal (403), or server error (500)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -871,7 +923,7 @@ components:
           type: array
           items: {type: string}
         lifetime: {type: string}
-        requester: {type: string, description: Socket IP and User-Agent; review before approving}
+        requester: {type: string, description: Observed address and User-Agent; review before approving}
         created_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
     DeviceDecision:
